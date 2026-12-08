@@ -10,14 +10,19 @@ const app=express(); app.use(express.json(),cookie()); app.use(express.static(pa
 const wrap=fn=>(req,res)=>fn(req,res).catch(e=>{console.error(e);res.status(500).json({error:e.message||'Error interno'})});
 const auth=(...roles)=>(req,res,next)=>{try{req.user=jwt.verify(req.cookies.t||'',SECRET)}catch{return res.status(401).json({error:'Inicia sesión'})}
  if(roles.length&&!roles.includes(req.user.role))return res.status(403).json({error:'Sin permiso'});next()};
-const clean=s=>s.normalize('NFC').replace(/[\\/:*?"<>|]/g,'_').trim();
+const clean=s=>s.normalize('NFC').replace(/[\/:*?"<>|]/g,'_').trim();
+const setSession=(res,u)=>{
+ const me={id:u.id,username:u.username,name:u.name||u.username,role:u.role};
+ res.cookie('t',jwt.sign(me,SECRET,{expiresIn:'12h'}),{httpOnly:true,sameSite:'lax',secure:process.env.NODE_ENV==='production',maxAge:12*3600e3});
+ return me;
+};
 
 /* ---------- Google Drive (o carpeta local si no está configurado) ---------- */
 const hasDrive=!!process.env.GOOGLE_SERVICE_ACCOUNT_JSON&&!!process.env.GOOGLE_DRIVE_FOLDER_ID;
 let _d;const drive=()=>_d||(_d=google.drive({version:'v3',auth:new google.auth.GoogleAuth({credentials:JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT_JSON),scopes:['https://www.googleapis.com/auth/drive']})}));
 const FOLDER='application/vnd.google-apps.folder', SH={supportsAllDrives:true};
 async function folder(name,parent){
- const r=await drive().files.list({q:`name='${name.replace(/'/g,"\\'")}' and '${parent}' in parents and mimeType='${FOLDER}' and trashed=false`,fields:'files(id)',includeItemsFromAllDrives:true,...SH});
+ const r=await drive().files.list({q:`name='${name.replace(/'/g,"\'")}' and '${parent}' in parents and mimeType='${FOLDER}' and trashed=false`,fields:'files(id)',includeItemsFromAllDrives:true,...SH});
  if(r.data.files[0])return r.data.files[0].id;
  return (await drive().files.create({requestBody:{name,mimeType:FOLDER,parents:[parent]},fields:'id',...SH})).data.id;
 }
@@ -39,13 +44,24 @@ async function store(site,phase,name,file,oldId){
  return{id:r.data.id,url:r.data.webViewLink};
 }
 
-/* ---------- Sesión ---------- */
+/* ---------- Sesión y Registro ---------- */
 app.get('/api/catalog',(_q,res)=>res.json(CATALOG));
 app.post('/api/login',wrap(async(req,res)=>{
  const u=(await q('select * from users where username=$1',[String(req.body.username||'').trim().toLowerCase()])).rows[0];
  if(!u||!await bcrypt.compare(String(req.body.password||''),u.password_hash))return res.status(401).json({error:'Usuario o contraseña incorrectos'});
- const me={id:u.id,username:u.username,name:u.name||u.username,role:u.role};
- res.cookie('t',jwt.sign(me,SECRET,{expiresIn:'12h'}),{httpOnly:true,sameSite:'lax',secure:process.env.NODE_ENV==='production',maxAge:12*3600e3});res.json(me);}));
+ res.json(setSession(res,u));}));
+app.post('/api/register',wrap(async(req,res)=>{
+ const username=String(req.body.username||'').trim().toLowerCase();
+ const name=String(req.body.name||'').trim();
+ const password=String(req.body.password||'');
+ if(!/^[a-z0-9._-]{3,32}$/.test(username))return res.status(400).json({error:'Usuario inválido (3-32 caracteres: letras, números, punto o guion)'});
+ if(!name||name.length<2)return res.status(400).json({error:'Ingresa tu nombre completo'});
+ if(password.length<8)return res.status(400).json({error:'La contraseña debe tener al menos 8 caracteres'});
+ const exists=(await q('select 1 from users where username=$1',[username])).rowCount;
+ if(exists)return res.status(409).json({error:'Ese nombre de usuario ya está en uso'});
+ const u=(await q('insert into users(username,password_hash,name,role) values($1,$2,$3,$4) returning id,username,name,role',
+  [username,await bcrypt.hash(password,10),name,'instalador'])).rows[0];
+ res.status(201).json(setSession(res,u));}));
 app.post('/api/logout',(_q,res)=>{res.clearCookie('t');res.json({ok:true})});
 app.get('/api/me',auth(),(req,res)=>res.json(req.user));
 
@@ -98,7 +114,12 @@ app.post('/api/admin/users',auth('admin'),wrap(async(req,res)=>{
 app.use((e,_q,res,_n)=>res.status(400).json({error:e.code==='LIMIT_FILE_SIZE'?'El archivo supera 25 MB':e.message}));
 (async()=>{
  await q(fs.readFileSync(path.join(__dirname,'schema.sql'),'utf8'));
- if(!(await q('select 1 from users limit 1')).rowCount&&process.env.ADMIN_USER&&process.env.ADMIN_PASSWORD)
-  await q('insert into users(username,password_hash,name,role) values($1,$2,$3,$4)',[process.env.ADMIN_USER.toLowerCase(),await bcrypt.hash(process.env.ADMIN_PASSWORD,10),'Administrador','admin']);
+ const adminUser=(process.env.ADMIN_USER||'admin').trim().toLowerCase();
+ const adminPass=process.env.ADMIN_PASSWORD||'Admin1234!';
+ if(!(await q('select 1 from users where role=$1 limit 1',['admin'])).rowCount){
+  await q('insert into users(username,password_hash,name,role) values($1,$2,$3,$4) on conflict(username) do update set role=$4',
+   [adminUser,await bcrypt.hash(adminPass,10),'Administrador','admin']);
+  console.log(`Usuario admin listo -> usuario: ${adminUser}`);
+ }
  app.listen(process.env.PORT||3000,()=>console.log('Listo. Drive:',hasDrive?'activo':'NO configurado (guardando en local_uploads)'));
 })().catch(e=>{console.error(e);process.exit(1)});
