@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#123b66"><title>Gestor de evidencias</title>
-<link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="styles.css"></head>
+<link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="styles.css?v=3"></head>
 <body>
 <header><div class="brand">GE</div><div><h1>Gestor de evidencias</h1><p>Control de instalaciones</p></div><button id="logout" class="link" hidden>Salir</button></header>
 <main>
@@ -11,10 +11,12 @@
   <p id="loginErr" class="hint err"></p><button id="loginBtn" class="primary block">Entrar</button>
  </section>
  <div id="app" hidden>
+  <section id="mine" class="panel" hidden><h3>Mis sitios asignados</h3><div id="mineList"></div></section>
   <section class="panel"><label for="siteId">ID del sitio</label>
    <input id="siteId" inputmode="numeric" maxlength="5" placeholder="Ej. 73207">
    <div class="site-preview" id="siteInfo">Ingresa los 5 dígitos del sitio.</div></section>
   <div id="work" hidden>
+   <a id="zipBtn" class="dl off">⬇ Descargar ZIP del sitio</a>
    <nav class="tabs"><button class="tab active" data-phase="1"></button><button class="tab" data-phase="2"></button></nav>
    <section class="panel">
     <div class="section-head"><div><h2 id="phaseTitle"></h2><p>Selecciona o toma la foto en cada apartado.</p></div><div class="counter" id="counter"></div></div>
@@ -22,12 +24,11 @@
     <div id="evidenceList" class="evidence-list"></div>
    </section>
   </div>
+  <section id="plan" class="panel"><h3>Mi plan de instalación</h3><p id="planHint" class="hint" style="margin:0 0 8px"></p>
+   <input id="xls" class="plain" type="file" accept=".xlsx"><button id="xlsBtn" class="secondary block">Cargar Excel</button><p id="xlsMsg" class="hint"></p></section>
   <section id="sup" class="panel" hidden><h3>Sitios registrados</h3><div id="siteTable"></div></section>
   <section id="adm" class="panel" hidden>
    <h3>Administración</h3>
-   <label for="xls">Importar catálogo de sitios (Excel)</label>
-   <input id="xls" class="plain" type="file" accept=".xlsx"><button id="xlsBtn" class="secondary block">Importar Excel</button>
-   <p id="xlsMsg" class="hint"></p>
    <label style="display:block;margin-top:16px">Nuevo usuario</label>
    <div class="stack"><input id="nu" class="plain" placeholder="Usuario"><input id="nn" class="plain" placeholder="Nombre">
     <input id="np" class="plain" type="password" placeholder="Contraseña (mín. 8)">
@@ -36,4 +37,4 @@
   </section>
  </div>
 </main>
-<script src="app.js"></script></body></html>
+<script src="app.js?v=3"></script></body></html>

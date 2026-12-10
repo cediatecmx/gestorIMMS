@@ -1,10 +1,12 @@
-const archiver = require('archiver');
 const express=require('express'),archiver=require('archiver'),cookie=require('cookie-parser'),jwt=require('jsonwebtoken'),bcrypt=require('bcryptjs'),
  multer=require('multer'),{Pool}=require('pg'),{google}=require('googleapis'),ExcelJS=require('exceljs'),
  {Readable}=require('stream'),fs=require('fs'),path=require('path'),CATALOG=require('./catalog');
-const SECRET=process.env.JWT_SECRET; if(!SECRET){console.error('Falta JWT_SECRET');process.exit(1);}
+const SECRET=process.env.JWT_SECRET;
+if(!SECRET||!process.env.DATABASE_URL){console.error('FALTAN VARIABLES en Railway: '+[!SECRET&&'JWT_SECRET',!process.env.DATABASE_URL&&'DATABASE_URL'].filter(Boolean).join(', '));process.exit(1);}
+process.on('unhandledRejection',e=>console.error('unhandledRejection',e));
 const url=process.env.DATABASE_URL||'';
 const pool=new Pool({connectionString:url,ssl:url&&!/railway\.internal|localhost|127\.0\.0\.1/.test(url)?{rejectUnauthorized:false}:false});
+pool.on('error',e=>console.error('pg pool',e.message));
 const q=(s,p)=>pool.query(s,p);
 const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:25*1024*1024}});
 const app=express(); app.use(express.json(),cookie()); app.use(express.static(path.join(__dirname,'public')));
@@ -14,7 +16,8 @@ const auth=(...roles)=>(req,res,next)=>{try{req.user=jwt.verify(req.cookies.t||'
 const clean=s=>s.normalize('NFC').replace(/[\\/:*?"<>|]/g,'_').trim();
 
 /* ---------- Google Drive (o carpeta local si no está configurado) ---------- */
-const hasDrive=!!process.env.GOOGLE_SERVICE_ACCOUNT_JSON&&!!process.env.GOOGLE_DRIVE_FOLDER_ID;
+let hasDrive=!!process.env.GOOGLE_SERVICE_ACCOUNT_JSON&&!!process.env.GOOGLE_DRIVE_FOLDER_ID;
+if(hasDrive){try{JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT_JSON)}catch{console.error('GOOGLE_SERVICE_ACCOUNT_JSON no es un JSON válido; Drive desactivado');hasDrive=false;}}
 let _d;const drive=()=>_d||(_d=google.drive({version:'v3',auth:new google.auth.GoogleAuth({credentials:JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT_JSON),scopes:['https://www.googleapis.com/auth/drive']})}));
 const FOLDER='application/vnd.google-apps.folder', SH={supportsAllDrives:true};
 async function folder(name,parent){
