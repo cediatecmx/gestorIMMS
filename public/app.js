@@ -7,7 +7,7 @@ const nameFor=(i,label,file)=>`${i}. ${$('#siteId').value}_${label}${/_PDF$/.tes
 
 async function init(){catalog=await api('/api/catalog');try{me=await api('/api/me');showApp();}catch{$('#login').hidden=false;}}
 async function showApp(){
- $('#login').hidden=true;$('#app').hidden=false;$('#logout').hidden=false;
+ $('#login').hidden=true;$('#app').hidden=false;$('#driveWarn').hidden=me.storageOk!==false;$('#logout').hidden=false;
  const staff=['supervisor','admin'].includes(me.role);$('#sup').hidden=!staff;$('#adm').hidden=me.role!=='admin';
  $('#planHint').textContent=me.role==='admin'?'Sube el Master plan o el archivo Layout (hoja Base) para cargar datos generales, contratos y cuentas.':'Sube tu Master plan (Excel) para ver tus sitios asignados y sus datos. Puedes volver a subirlo si cambia.';
  await loadMine();if(staff)loadSites();
@@ -69,7 +69,7 @@ function render(){
   if(it.hint||it.url){const h=document.createElement('div');h.className='ev-hint';if(it.hint)h.textContent=it.hint;if(it.url){const a=document.createElement('a');a.href=it.url;a.target='_blank';a.rel='noopener';a.textContent='Abrir '+it.url;h.append(a);}c.querySelector('.filename').after(h);}
   c.querySelector('.filename').textContent='Nombre: '+(ev?ev.final_name:nameFor(i,it.label));
   const st=c.querySelector('.file-status');
-  if(ev){st.textContent='✓ Guardado';if(ev.drive_url){const a=document.createElement('a');a.href=ev.drive_url;a.target='_blank';a.rel='noopener';a.textContent='Ver en Drive';st.append(a);}}
+  if(ev){st.textContent='✓ Guardado';{const a=document.createElement('a');a.href=ev.drive_url||`/api/sites/${site.id}/file/${phase}/${i}`;a.target='_blank';a.rel='noopener';a.textContent=ev.drive_url?'Ver en Drive':'Ver archivo';st.append(a);}}
   c.querySelector('input').onchange=e=>e.target.files[0]&&send(i,e.target.files[0],st);
   list.append(c);
  });

@@ -16,8 +16,12 @@ const auth=(...roles)=>(req,res,next)=>{try{req.user=jwt.verify(req.cookies.t||'
 const clean=s=>s.normalize('NFC').replace(/[\\/:*?"<>|]/g,'_').trim();
 
 /* ---------- Google Drive (o carpeta local si no está configurado) ---------- */
-let hasDrive=!!process.env.GOOGLE_SERVICE_ACCOUNT_JSON&&!!process.env.GOOGLE_DRIVE_FOLDER_ID;
-if(hasDrive){try{JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT_JSON)}catch{console.error('GOOGLE_SERVICE_ACCOUNT_JSON no es un JSON válido; Drive desactivado');hasDrive=false;}}
+const GJ=process.env.GOOGLE_SERVICE_ACCOUNT_JSON,GF=process.env.GOOGLE_DRIVE_FOLDER_ID;let hasDrive=false;
+if(GJ&&GF){try{JSON.parse(GJ);hasDrive=true}catch{console.error('GOOGLE_SERVICE_ACCOUNT_JSON no es un JSON válido; Drive desactivado')}}
+else console.log('Google Drive no configurado (opcional). Falta: '+[!GJ&&'GOOGLE_SERVICE_ACCOUNT_JSON',!GF&&'GOOGLE_DRIVE_FOLDER_ID'].filter(Boolean).join(', '));
+const PERSIST=!!(process.env.UPLOAD_DIR||process.env.RAILWAY_VOLUME_MOUNT_PATH);
+const STORE_DIR=path.resolve(process.env.UPLOAD_DIR||(process.env.RAILWAY_VOLUME_MOUNT_PATH?path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH,'uploads'):path.join(__dirname,'local_uploads')));
+const STORAGE_OK=hasDrive||PERSIST||process.env.NODE_ENV!=='production';
 let _d;const drive=()=>_d||(_d=google.drive({version:'v3',auth:new google.auth.GoogleAuth({credentials:JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT_JSON),scopes:['https://www.googleapis.com/auth/drive']})}));
 const FOLDER='application/vnd.google-apps.folder', SH={supportsAllDrives:true};
 async function folder(name,parent){
@@ -36,7 +40,7 @@ async function ensureSite(id){
  return s;
 }
 async function store(site,phase,name,file,oldId){
- if(!hasDrive){const d=path.join(__dirname,'local_uploads',site.id,`Fase ${phase}`);fs.mkdirSync(d,{recursive:true});fs.writeFileSync(path.join(d,name),file.buffer);return{id:null,url:null};}
+ if(!hasDrive){const d=path.join(STORE_DIR,site.id,`Fase ${phase}`);fs.mkdirSync(d,{recursive:true});fs.writeFileSync(path.join(d,name),file.buffer);return{id:null,url:null};}
  const media={mimeType:file.mimetype,body:Readable.from(file.buffer)};
  const r=oldId?await drive().files.update({fileId:oldId,requestBody:{name},media,fields:'id,webViewLink',...SH})
   :await drive().files.create({requestBody:{name,parents:[site['drive_phase'+phase+'_id']]},media,fields:'id,webViewLink',...SH});
@@ -49,9 +53,9 @@ app.post('/api/login',wrap(async(req,res)=>{
  const u=(await q('select * from users where username=$1',[String(req.body.username||'').trim().toLowerCase()])).rows[0];
  if(!u||!await bcrypt.compare(String(req.body.password||''),u.password_hash))return res.status(401).json({error:'Usuario o contraseña incorrectos'});
  const me={id:u.id,username:u.username,name:u.name||u.username,role:u.role};
- res.cookie('t',jwt.sign(me,SECRET,{expiresIn:'12h'}),{httpOnly:true,sameSite:'lax',secure:process.env.NODE_ENV==='production',maxAge:12*3600e3});res.json(me);}));
+ res.cookie('t',jwt.sign(me,SECRET,{expiresIn:'12h'}),{httpOnly:true,sameSite:'lax',secure:process.env.NODE_ENV==='production',maxAge:12*3600e3});res.json({...me,storageOk:STORAGE_OK});}));
 app.post('/api/logout',(_q,res)=>{res.clearCookie('t');res.json({ok:true})});
-app.get('/api/me',auth(),(req,res)=>res.json(req.user));
+app.get('/api/me',auth(),(req,res)=>res.json({...req.user,storageOk:STORAGE_OK}));
 
 /* ---------- Sitios y evidencias ---------- */
 const ID=/^\d{5}$/;
@@ -68,6 +72,14 @@ app.get('/api/sites/:id',auth(),wrap(async(req,res)=>{
  const e=(await q('select phase,idx,final_name,drive_url,uploaded_by,uploaded_at from evidences where site_id=$1',[id])).rows;
  const{drive_folder_id,drive_phase1_id,drive_phase2_id,created_at,...site}=s||{id};
  res.json({site,plan:plan?.data||{},inCatalog:!!s,folderUrl:drive_folder_id?`https://drive.google.com/drive/folders/${drive_folder_id}`:null,evidences:e});}));
+app.get('/api/sites/:id/file/:phase/:idx',auth(),wrap(async(req,res)=>{
+ const{id,phase,idx}=req.params;if(!ID.test(id)||!['1','2'].includes(phase)||!/^\d+$/.test(idx))return res.status(400).json({error:'Datos inválidos'});
+ const r=(await q('select final_name,mime,drive_url from evidences where site_id=$1 and phase=$2 and idx=$3',[id,phase,idx])).rows[0];
+ if(!r)return res.status(404).json({error:'Evidencia no encontrada'});
+ if(r.drive_url)return res.redirect(r.drive_url);
+ const f=path.join(STORE_DIR,id,`Fase ${phase}`,r.final_name);
+ if(!fs.existsSync(f))return res.status(404).json({error:'El archivo ya no está en el servidor'});
+ res.type(r.mime||'application/octet-stream');res.sendFile(f);}));
 app.get('/api/sites/:id/export',auth(),wrap(async(req,res)=>{
  const id=req.params.id;if(!ID.test(id))return res.status(400).json({error:'El ID debe tener 5 dígitos'});
  const s=(await q('select id,name from sites where id=$1',[id])).rows[0];
@@ -82,10 +94,11 @@ app.get('/api/sites/:id/export',auth(),wrap(async(req,res)=>{
  const failed=[];
  for(const r of rows){
   let src;
+  if(hasDrive&&!r.drive_file_id){failed.push(`${r.final_name}: no está en Drive (se subió antes de configurar Drive); vuelve a subirla`);continue;}
   try{
    if(hasDrive)src=(await drive().files.get({fileId:r.drive_file_id,alt:'media',supportsAllDrives:true},{responseType:'stream'})).data;
-   else{const f=path.join(__dirname,'local_uploads',id,`Fase ${r.phase}`,r.final_name);fs.accessSync(f);src=fs.createReadStream(f);}
-  }catch(e){console.error('zip archivo',r.final_name,e.message);failed.push(`${r.final_name}: ${e.message}`);continue;}
+   else{const f=path.join(STORE_DIR,id,`Fase ${r.phase}`,r.final_name);fs.accessSync(f);src=fs.createReadStream(f);}
+  }catch(e){console.error('zip archivo',r.final_name,e.message);failed.push(`${r.final_name}: ${e.code==='ENOENT'?'el archivo ya no está en el servidor; vuelve a subirlo':e.message}`);continue;}
   await new Promise((ok,no)=>{src.once('end',ok);src.once('error',no);z.append(src,{name:`${base}/Fase ${r.phase}/${r.final_name}`});});
  }
  if(failed.length)z.append(Buffer.from('No se pudieron incluir estos archivos:\r\n'+failed.join('\r\n')),{name:`${base}/ERRORES.txt`});
@@ -98,6 +111,7 @@ app.put('/api/sites/:id/evidence/:phase/:idx',auth(),upload.single('file'),wrap(
  if(!isPdf&&!isImg)return res.status(400).json({error:'Solo fotografías o PDF'});
  const ext=isPdf?'.pdf':(path.extname(req.file.originalname).toLowerCase()||'.jpg');
  const name=clean(`${idx}. ${id}_${item.label}${ext}`);
+ if(!STORAGE_OK)return res.status(503).json({error:'El servidor no tiene almacenamiento permanente (falta el Volumen de Railway). El archivo NO se guardó. Avisa al administrador.'});
  const site=await ensureSite(id);
  const old=(await q('select drive_file_id from evidences where site_id=$1 and phase=$2 and idx=$3',[id,phase,idx])).rows[0];
  const f=await store(site,phase,name,req.file,old?.drive_file_id);
@@ -149,5 +163,5 @@ app.use((e,_q,res,_n)=>res.status(400).json({error:e.code==='LIMIT_FILE_SIZE'?'E
  await q(fs.readFileSync(path.join(__dirname,'schema.sql'),'utf8'));
  if(!(await q('select 1 from users limit 1')).rowCount&&process.env.ADMIN_USER&&process.env.ADMIN_PASSWORD)
   await q('insert into users(username,password_hash,name,role) values($1,$2,$3,$4)',[process.env.ADMIN_USER.toLowerCase(),await bcrypt.hash(process.env.ADMIN_PASSWORD,10),'Administrador','admin']);
- app.listen(process.env.PORT||3000,()=>console.log('Listo. Drive:',hasDrive?'activo':'NO configurado (guardando en local_uploads)'));
+ app.listen(process.env.PORT||3000,()=>console.log('Listo. Almacenamiento:',hasDrive?'Google Drive':(PERSIST?'disco permanente en ':'disco TEMPORAL en ')+STORE_DIR+(!STORAGE_OK?' (subidas bloqueadas: falta Volumen)':'')));
 })().catch(e=>{console.error(e);process.exit(1)});

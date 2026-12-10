@@ -2,7 +2,14 @@
 
 Node.js + Express + PostgreSQL + Google Drive. Pensado para desplegarse en Railway.
 
-## 1. Google Drive (una sola vez)
+## 0. Almacenamiento local en Railway (sin Drive)
+Railway borra el disco del servidor en cada despliegue, así que hay que adjuntar un **Volumen**:
+1. En el servicio de la app: *Settings → Volumes → New Volume* (o clic derecho en el lienzo → Volume) y monta en `/data`.
+2. Agrega la variable `UPLOAD_DIR=/data/uploads` (Railway también define `RAILWAY_VOLUME_MOUNT_PATH` y la app lo detecta sola).
+3. Redespliega. En *Deploy Logs* debe decir `Almacenamiento: disco permanente en /data/uploads`.
+Si no hay volumen, las subidas se bloquean con un aviso para no perder archivos. Los archivos quedan en `/data/uploads/ID/Fase N/`.
+
+## 1. Google Drive (OPCIONAL, para más adelante)
 1. En Google Cloud: crea un proyecto, habilita **Google Drive API** y crea una **cuenta de servicio**; descarga su llave JSON.
 2. En Google Drive crea (o usa) una **Unidad compartida**, y dentro una carpeta raíz, por ejemplo `Instalaciones`.
 3. Agrega el correo de la cuenta de servicio como **Colaborador/Administrador de contenido** de esa Unidad compartida.
