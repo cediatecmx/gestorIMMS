@@ -14,19 +14,24 @@ Node.js + Express + PostgreSQL + Google Drive. Pensado para desplegarse en Railw
 3. En el servicio de la app, pestaña *Variables*:
    - `DATABASE_URL` = referencia a la variable de Postgres (`${{Postgres.DATABASE_URL}}`)
    - `JWT_SECRET` = texto largo aleatorio
-   - `ADMIN_USER` = `admin` (opcional; por defecto es `admin`)
-   - `ADMIN_PASSWORD` = tu clave de administrador (opcional; por defecto es `Admin1234!`)
+   - `ADMIN_USER` y `ADMIN_PASSWORD` = tu administrador inicial (solo se crea si no hay usuarios)
    - `GOOGLE_DRIVE_FOLDER_ID` = ID de la carpeta raíz
    - `GOOGLE_SERVICE_ACCOUNT_JSON` = contenido completo del JSON de la cuenta de servicio
    - `NODE_ENV` = `production`
-4. En *Settings → Networking* genera el dominio público. Las tablas y el usuario `admin` se crean solos al arrancar.
+4. En *Settings → Networking* genera el dominio público. Las tablas se crean solas al arrancar.
 
 ## 3. Uso
-- **Administrador inicial:** si no defines `ADMIN_USER` / `ADMIN_PASSWORD` en Railway, el sistema crea automáticamente el usuario `admin` con contraseña `Admin1234!` (cámbiala en Railway cuanto antes).
-- **Registro de compañeros:** en la pantalla de acceso tienen la pestaña **Registrarse**, que crea su cuenta automáticamente con rol `instalador` e inicia sesión al instante. Si necesitas ascender a alguien a `supervisor` o `admin`, puedes hacerlo desde el panel de Administración.
-- **Excel:** primera fila con encabezados. Cada fila debe tener el ID de 5 dígitos, ya sea solo o junto al nombre (`73207_UMR LEÓN CÁRDENAS (LA ARDILLA)`). Las demás columnas (coordenadas, estado, etc.) se muestran como datos del sitio.
-- El instalador escribe el ID, sube cada evidencia y el servidor la guarda en `Instalaciones/73207_NOMBRE/Fase 1/1. 73207_FACHADA.jpg`. Subir de nuevo en un apartado reemplaza el archivo.
+- Entra con el administrador, crea usuarios (instalador / supervisor) y carga la **base general**: el archivo Layout (hoja `Base`: ID, nombre, OOAD, domicilio, contrato, cuenta). Solo el administrador puede cargarla.
+- **Cada instalador** sube su propio **Master plan** (hoja con ID, latitud, longitud, gateway, red, cuadrilla, fecha, estatus...). Se vincula con la base por el ID. Si el plan cambia, lo vuelve a subir y reemplaza el anterior.
+- El instalador ve "Mis sitios asignados" ordenados por fecha, o escribe el ID a mano. Al abrir un sitio ve contrato, cuenta, domicilio, gateway, red, ubicación en Google Maps y su carpeta de Drive.
+- Cada evidencia se guarda como `Instalaciones/73207_NOMBRE/Fase 1/1. 73207_FACHADA.jpg`. Subir de nuevo en un apartado reemplaza el archivo.
 
-## Prueba local
-Con Postgres local: copia `.env.example` a `.env`, ajústalo y corre `npm install && node --env-file=.env server.js`.
-Sin Google configurado, los archivos se guardan en `local_uploads/`.
+## 4. Probar en Windows (PowerShell)
+1. Instala Node.js LTS: `winget install OpenJS.NodeJS.LTS` (cierra y abre PowerShell después).
+2. Descomprime el zip, entra a la carpeta (`cd ruta\gestor`) y ejecuta `npm install`.
+3. Base de datos, elige una:
+   - Más fácil: usa la de Railway. En el servicio Postgres copia la variable `DATABASE_PUBLIC_URL`.
+   - Local: `winget install PostgreSQL.PostgreSQL`, crea una base `evidencias` y usa `postgres://postgres:TU_CLAVE@localhost:5432/evidencias`.
+4. Copia `.env.example` a `.env` y llena `DATABASE_URL`, `JWT_SECRET`, `ADMIN_USER`, `ADMIN_PASSWORD`. Deja Google vacío para probar: los archivos se guardan en `local_uploads\`.
+5. Ejecuta `node --env-file=.env server.js` y abre http://localhost:3000.
+La cámara del teléfono necesita HTTPS, así que esa prueba hazla ya desplegado en Railway.

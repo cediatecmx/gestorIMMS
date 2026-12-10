@@ -6,15 +6,13 @@ const idOk=()=>/^\d{5}$/.test($('#siteId').value);
 const nameFor=(i,label,file)=>`${i}. ${$('#siteId').value}_${label}${/_PDF$/.test(label)?'.pdf':(file&&file.name.match(/\.[^.]+$/)?.[0])||'.jpg'}`;
 
 async function init(){catalog=await api('/api/catalog');try{me=await api('/api/me');showApp();}catch{$('#login').hidden=false;}}
-function showApp(){
+async function showApp(){
  $('#login').hidden=true;$('#app').hidden=false;$('#logout').hidden=false;
  const staff=['supervisor','admin'].includes(me.role);$('#sup').hidden=!staff;$('#adm').hidden=me.role!=='admin';
- if(staff)loadSites();
+ $('#planHint').textContent=me.role==='admin'?'Sube el Master plan o el archivo Layout (hoja Base) para cargar datos generales, contratos y cuentas.':'Sube tu Master plan (Excel) para ver tus sitios asignados y sus datos. Puedes volver a subirlo si cambia.';
+ await loadMine();if(staff)loadSites();
 }
-$('#tabLogin').onclick=()=>{$('#tabLogin').classList.add('active');$('#tabRegister').classList.remove('active');$('#loginView').hidden=false;$('#registerView').hidden=true;$('#loginErr').textContent='';};
-$('#tabRegister').onclick=()=>{$('#tabRegister').classList.add('active');$('#tabLogin').classList.remove('active');$('#registerView').hidden=false;$('#loginView').hidden=true;$('#regErr').textContent='';};
 $('#loginBtn').onclick=async()=>{try{me=await post('/api/login',{username:$('#user').value,password:$('#pass').value});$('#loginErr').textContent='';showApp();}catch(e){$('#loginErr').textContent=e.message;}};
-$('#regBtn').onclick=async()=>{try{me=await post('/api/register',{name:$('#regName').value,username:$('#regUser').value,password:$('#regPass').value});$('#regErr').textContent='';showApp();}catch(e){$('#regErr').textContent=e.message;}};
 $('#logout').onclick=async()=>{await post('/api/logout',{});location.reload();};
 
 async function loadSites(){
@@ -26,15 +24,31 @@ async function loadSites(){
   b.append(l,r);b.onclick=()=>{$('#siteId').value=s.id;openSite();scrollTo(0,0);};t.append(b);});
 }
 
+async function loadMine(){
+ const rows=await api('/api/my-sites'),t=$('#mineList');t.innerHTML='';$('#mine').hidden=!rows.length;
+ rows.forEach(s=>{const b=document.createElement('button');b.className='row';
+  const l=document.createElement('span');l.textContent=`${s.id} ${s.name||''}`;
+  const r=document.createElement('small');r.textContent=`${s.data.fecha||''} ${s.data.estatus||''} · F1 ${s.f1}/${catalog[1].length} · F2 ${s.f2}/${catalog[2].length}`;
+  b.append(l,r);b.onclick=()=>{$('#siteId').value=s.id;openSite();scrollTo(0,0);};t.append(b);});
+}
+const maps=(la,ln)=>`https://www.google.com/maps?q=${la},${ln}`;
 async function openSite(){
  if(!idOk()){$('#work').hidden=true;$('#siteInfo').textContent='Ingresa los 5 dígitos del sitio.';return;}
  try{
   const d=await api('/api/sites/'+$('#siteId').value);site=d.site;evs={};
   d.evidences.forEach(e=>evs[`${e.phase}-${e.idx}`]=e);
   const info=$('#siteInfo');info.innerHTML='';
-  const n=document.createElement('strong');n.textContent=d.inCatalog&&site.name?`${site.id}_${site.name}`:`Sitio ${site.id}`;info.append(n);
-  const x=Object.entries(site.extra||{}).map(([k,v])=>`${k}: ${v}`).join(' · ');
-  const p=document.createElement('span');p.textContent=x||(d.inCatalog?'':'Este ID no está en el catálogo; se registrará solo con el ID.');info.append(p);
+  const n=document.createElement('strong');n.textContent=site.name?`${site.id}_${site.name}`:`Sitio ${site.id}`;info.append(n);
+  if(!d.inCatalog){info.append('Este ID no está en tus bases; se registrará solo con el ID.');}
+  else{
+   const kv=document.createElement('div');kv.className='kv';const p=d.plan;
+   [['Contrato',site.contrato],['Cuenta',site.cuenta],['Estado',site.ooad],['Domicilio',site.domicilio],['Municipio',[site.municipio,site.localidad,site.cp].filter(Boolean).join(' · ')],
+    ['Gateway',p.gateway],['Red',p.red],['Fecha',[p.fecha,p.horario].filter(Boolean).join(' ')],['Estatus',p.estatus],['Cuadrilla',p.cuadrilla],['Kit',p.kit],['AR',p.ar]]
+    .forEach(([k,v])=>{if(!v)return;const a=document.createElement('b'),b=document.createElement('span');a.textContent=k;b.textContent=v;kv.append(a,b);});
+   if(site.lat&&site.lng){const a=document.createElement('b'),b=document.createElement('a');a.textContent='Ubicación';b.href=maps(site.lat,site.lng);b.target='_blank';b.rel='noopener';b.textContent=`${site.lat}, ${site.lng}`;kv.append(a,b);}
+   if(d.folderUrl){const a=document.createElement('b'),b=document.createElement('a');a.textContent='Evidencias';b.href=d.folderUrl;b.target='_blank';b.rel='noopener';b.textContent='Abrir carpeta en Drive';kv.append(a,b);}
+   info.append(kv);
+  }
   $('#work').hidden=false;render();
  }catch(e){$('#siteInfo').textContent=e.message;}
 }
@@ -52,12 +66,14 @@ function render(){
   c.innerHTML=`<div class="evidence-top"><span class="num"></span><div class="ev-title"></div><span class="badge"></span></div><div class="filename"></div><input class="file-input" type="file" accept="${it.pdf?'application/pdf':'image/*,application/pdf'}"><div class="file-status"></div>`;
   c.querySelector('.num').textContent=i;c.querySelector('.ev-title').textContent=it.label.replace(/_PDF$/,'');
   const bd=c.querySelector('.badge');bd.textContent=ev?'Subido':'Pendiente';bd.classList.add(ev?'ok':'pend');
+  if(it.hint||it.url){const h=document.createElement('div');h.className='ev-hint';if(it.hint)h.textContent=it.hint;if(it.url){const a=document.createElement('a');a.href=it.url;a.target='_blank';a.rel='noopener';a.textContent='Abrir '+it.url;h.append(a);}c.querySelector('.filename').after(h);}
   c.querySelector('.filename').textContent='Nombre: '+(ev?ev.final_name:nameFor(i,it.label));
   const st=c.querySelector('.file-status');
   if(ev){st.textContent='✓ Guardado';if(ev.drive_url){const a=document.createElement('a');a.href=ev.drive_url;a.target='_blank';a.rel='noopener';a.textContent='Ver en Drive';st.append(a);}}
   c.querySelector('input').onchange=e=>e.target.files[0]&&send(i,e.target.files[0],st);
   list.append(c);
  });
+ const n=Object.keys(evs).length,z=$('#zipBtn');z.hidden=!n;if(n){z.href=`/api/sites/${site.id}/export`;z.setAttribute('download','');z.textContent=`Descargar ZIP del sitio (${n} archivo${n>1?'s':''})`;}
  $('#phaseTitle').textContent=`Fase ${phase} · Evidencias`;$('#counter').textContent=`${done}/${items.length}`;
  $('#progressFill').style.width=done/items.length*100+'%';
 }
@@ -77,7 +93,10 @@ async function send(i,file,st){
  }catch(e){st.className='file-status err';st.textContent='✗ '+e.message+' · vuelve a intentarlo';}
 }
 
-$('#xlsBtn').onclick=async()=>{const f=$('#xls').files[0];if(!f)return;const fd=new FormData();fd.append('file',f);
- try{const r=await api('/api/admin/import',{method:'POST',body:fd});$('#xlsMsg').textContent=`Se importaron ${r.imported} sitios.`;loadSites();}catch(e){$('#xlsMsg').textContent=e.message;}};
+$('#xlsBtn').onclick=async()=>{const f=$('#xls').files[0],m=$('#xlsMsg');if(!f){m.textContent='Elige un archivo .xlsx';return;}
+ const fd=new FormData();fd.append('file',f);m.textContent='Cargando…';
+ try{const r=await api('/api/import',{method:'POST',body:fd});
+  m.textContent=[r.plan&&`Plan: ${r.plan} sitios`,r.base&&`Base general: ${r.base} sitios`,...r.skipped].filter(Boolean).join(' · ');
+  await loadMine();if(!$('#sup').hidden)loadSites();}catch(e){m.textContent=e.message;}};
 $('#nuBtn').onclick=async()=>{try{await post('/api/admin/users',{username:$('#nu').value,name:$('#nn').value,password:$('#np').value,role:$('#nr').value});$('#nuMsg').textContent='Usuario creado.';$('#np').value='';}catch(e){$('#nuMsg').textContent=e.message;}};
 init();

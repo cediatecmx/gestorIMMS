@@ -6,27 +6,17 @@
 <header><div class="brand">GE</div><div><h1>Gestor de evidencias</h1><p>Control de instalaciones</p></div><button id="logout" class="link" hidden>Salir</button></header>
 <main>
  <section id="login" class="panel" hidden>
-  <div class="auth-tabs">
-   <button type="button" id="tabLogin" class="auth-tab active">Iniciar sesión</button>
-   <button type="button" id="tabRegister" class="auth-tab">Registrarse</button>
-  </div>
-  <div id="loginView">
-   <label for="user">Usuario</label><input id="user" class="plain" autocomplete="username" autocapitalize="none" placeholder="Ej. admin">
-   <label for="pass" style="display:block;margin-top:12px">Contraseña</label><input id="pass" class="plain" type="password" autocomplete="current-password">
-   <p id="loginErr" class="hint err"></p><button id="loginBtn" class="primary block">Entrar</button>
-  </div>
-  <div id="registerView" hidden>
-   <label for="regName">Nombre completo</label><input id="regName" class="plain" autocomplete="name" placeholder="Ej. Juan Pérez">
-   <label for="regUser" style="display:block;margin-top:12px">Usuario</label><input id="regUser" class="plain" autocomplete="username" autocapitalize="none" placeholder="Sin espacios (ej. jperez)">
-   <label for="regPass" style="display:block;margin-top:12px">Contraseña</label><input id="regPass" class="plain" type="password" autocomplete="new-password" placeholder="Mínimo 8 caracteres">
-   <p id="regErr" class="hint err"></p><button id="regBtn" class="primary block">Crear cuenta</button>
-  </div>
+  <label for="user">Usuario</label><input id="user" class="plain" autocomplete="username" autocapitalize="none">
+  <label for="pass" style="display:block;margin-top:12px">Contraseña</label><input id="pass" class="plain" type="password" autocomplete="current-password">
+  <p id="loginErr" class="hint err"></p><button id="loginBtn" class="primary block">Entrar</button>
  </section>
  <div id="app" hidden>
+  <section id="mine" class="panel" hidden><h3>Mis sitios asignados</h3><div id="mineList"></div></section>
   <section class="panel"><label for="siteId">ID del sitio</label>
    <input id="siteId" inputmode="numeric" maxlength="5" placeholder="Ej. 73207">
    <div class="site-preview" id="siteInfo">Ingresa los 5 dígitos del sitio.</div></section>
   <div id="work" hidden>
+   <a id="zipBtn" class="dl" hidden></a>
    <nav class="tabs"><button class="tab active" data-phase="1"></button><button class="tab" data-phase="2"></button></nav>
    <section class="panel">
     <div class="section-head"><div><h2 id="phaseTitle"></h2><p>Selecciona o toma la foto en cada apartado.</p></div><div class="counter" id="counter"></div></div>
@@ -34,12 +24,11 @@
     <div id="evidenceList" class="evidence-list"></div>
    </section>
   </div>
+  <section id="plan" class="panel"><h3>Mi plan de instalación</h3><p id="planHint" class="hint" style="margin:0 0 8px"></p>
+   <input id="xls" class="plain" type="file" accept=".xlsx"><button id="xlsBtn" class="secondary block">Cargar Excel</button><p id="xlsMsg" class="hint"></p></section>
   <section id="sup" class="panel" hidden><h3>Sitios registrados</h3><div id="siteTable"></div></section>
   <section id="adm" class="panel" hidden>
    <h3>Administración</h3>
-   <label for="xls">Importar catálogo de sitios (Excel)</label>
-   <input id="xls" class="plain" type="file" accept=".xlsx"><button id="xlsBtn" class="secondary block">Importar Excel</button>
-   <p id="xlsMsg" class="hint"></p>
    <label style="display:block;margin-top:16px">Nuevo usuario</label>
    <div class="stack"><input id="nu" class="plain" placeholder="Usuario"><input id="nn" class="plain" placeholder="Nombre">
     <input id="np" class="plain" type="password" placeholder="Contraseña (mín. 8)">
