@@ -10,3 +10,4 @@ input.plain{font-size:16px;letter-spacing:normal}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin-top:8px;font-size:12px;color:#31506d}.kv b{color:#172536}
 .site-preview a{color:#123b66;font-weight:600}.ev-hint{font-size:12px;color:#9a5b00;margin:4px 0 0}.ev-hint a{color:#123b66;overflow-wrap:anywhere}
 .dl{display:block;text-align:center;margin-bottom:12px;background:#123b66;color:#fff;text-decoration:none;border-radius:12px;padding:12px;font-weight:700}
+.dl.off{opacity:.45;pointer-events:none
