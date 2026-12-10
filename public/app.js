@@ -73,9 +73,8 @@ function render(){
   c.querySelector('input').onchange=e=>e.target.files[0]&&send(i,e.target.files[0],st);
   list.append(c);
  });
- const n=Object.keys(evs).length,z=$('#zipBtn');z.hidden=false;z.classList.toggle('off',!n);
- if(n){z.href=`/api/sites/${site.id}/export`;z.setAttribute('download','');z.textContent=`⬇ Descargar ZIP del sitio (${n} archivo${n>1?'s':''})`;}
- else{z.removeAttribute('href');z.textContent='⬇ Descargar ZIP (aún no hay evidencias)';}
+ const n=Object.keys(evs).length,z=$('#zipBtn');z.classList.toggle('off',!n);
+ z.textContent=n?`⬇ Descargar ZIP del sitio (${n} archivo${n>1?'s':''})`:'⬇ Descargar ZIP (aún no hay evidencias)';
  $('#phaseTitle').textContent=`Fase ${phase} · Evidencias`;$('#counter').textContent=`${done}/${items.length}`;
  $('#progressFill').style.width=done/items.length*100+'%';
 }
@@ -101,4 +100,15 @@ $('#xlsBtn').onclick=async()=>{const f=$('#xls').files[0],m=$('#xlsMsg');if(!f){
   m.textContent=[r.plan&&`Plan: ${r.plan} sitios`,r.base&&`Base general: ${r.base} sitios`,...r.skipped].filter(Boolean).join(' · ');
   await loadMine();if(!$('#sup').hidden)loadSites();}catch(e){m.textContent=e.message;}};
 $('#nuBtn').onclick=async()=>{try{await post('/api/admin/users',{username:$('#nu').value,name:$('#nn').value,password:$('#np').value,role:$('#nr').value});$('#nuMsg').textContent='Usuario creado.';$('#np').value='';}catch(e){$('#nuMsg').textContent=e.message;}};
+$('#zipBtn').onclick=async()=>{
+ const z=$('#zipBtn');if(!site||z.classList.contains('off'))return;
+ z.classList.add('off');z.textContent='Preparando ZIP… puede tardar un momento';
+ try{const r=await fetch(`/api/sites/${site.id}/export`);
+  if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.error||'Error '+r.status);}
+  const b=await r.blob(),a=document.createElement('a');a.href=URL.createObjectURL(b);
+  a.download=(site.name?`${site.id}_${site.name}`:site.id).replace(/[\\/:*?"<>|]/g,'_')+'.zip';
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+ }catch(e){alert('No se pudo descargar el ZIP: '+e.message);}
+ finally{z.classList.remove('off');render();}
+};
 init();

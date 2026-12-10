@@ -11,3 +11,4 @@ input.plain{font-size:16px;letter-spacing:normal}
 .site-preview a{color:#123b66;font-weight:600}.ev-hint{font-size:12px;color:#9a5b00;margin:4px 0 0}.ev-hint a{color:#123b66;overflow-wrap:anywhere}
 .dl{display:block;text-align:center;margin-bottom:12px;background:#123b66;color:#fff;text-decoration:none;border-radius:12px;padding:12px;font-weight:700}
 .dl.off{opacity:.45;pointer-events:none}
+button.dl{width:100%;border:0;cursor:pointer;font-size:15px;font-family:inherit}

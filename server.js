@@ -74,15 +74,21 @@ app.get('/api/sites/:id/export',auth(),wrap(async(req,res)=>{
  const rows=(await q('select phase,idx,final_name,drive_file_id from evidences where site_id=$1 order by phase,idx',[id])).rows;
  if(!s||!rows.length)return res.status(404).json({error:'Este sitio aún no tiene evidencias'});
  const base=clean(s.name?`${id}_${s.name}`:id);
+ const enc=encodeURIComponent(base+'.zip').replace(/[()'*]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase());
  res.setHeader('Content-Type','application/zip');
- res.setHeader('Content-Disposition',`attachment; filename="${id}.zip"; filename*=UTF-8''${encodeURIComponent(base+'.zip')}`);
- const z=archiver('zip',{zlib:{level:1}});z.on('error',e=>res.destroy(e));z.pipe(res);
+ res.setHeader('Content-Disposition',`attachment; filename="${id}.zip"; filename*=UTF-8''${enc}`);
+ const z=archiver('zip',{zlib:{level:1}});z.on('error',e=>{console.error('zip',e.message);res.destroy(e)});z.pipe(res);
  [1,2].forEach(p=>z.append(Buffer.alloc(0),{name:`${base}/Fase ${p}/`}));
+ const failed=[];
  for(const r of rows){
-  const src=hasDrive?(await drive().files.get({fileId:r.drive_file_id,alt:'media',supportsAllDrives:true},{responseType:'stream'})).data
-   :fs.createReadStream(path.join(__dirname,'local_uploads',id,`Fase ${r.phase}`,r.final_name));
-  z.append(src,{name:`${base}/Fase ${r.phase}/${r.final_name}`});
+  let src;
+  try{
+   if(hasDrive)src=(await drive().files.get({fileId:r.drive_file_id,alt:'media',supportsAllDrives:true},{responseType:'stream'})).data;
+   else{const f=path.join(__dirname,'local_uploads',id,`Fase ${r.phase}`,r.final_name);fs.accessSync(f);src=fs.createReadStream(f);}
+  }catch(e){console.error('zip archivo',r.final_name,e.message);failed.push(`${r.final_name}: ${e.message}`);continue;}
+  await new Promise((ok,no)=>{src.once('end',ok);src.once('error',no);z.append(src,{name:`${base}/Fase ${r.phase}/${r.final_name}`});});
  }
+ if(failed.length)z.append(Buffer.from('No se pudieron incluir estos archivos:\r\n'+failed.join('\r\n')),{name:`${base}/ERRORES.txt`});
  await z.finalize();}));
 app.put('/api/sites/:id/evidence/:phase/:idx',auth(),upload.single('file'),wrap(async(req,res)=>{
  const{id,phase,idx}=req.params,item=(CATALOG[phase]||[])[idx-1];
